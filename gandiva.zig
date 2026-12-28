@@ -27,20 +27,16 @@ const std = @import("std");
 
 // Refference for all the avaliable api in this library
 //
-// pub fn gdv_line(pixels: []u32, width: usize, height: usize, x1: i32, y1: i32, x2: i32, y2: i32, color: u32) void {
+// pub fn gdv_line(pixels: []i32, width: usize, height: usize, x1: i32, y1: i32, x2: i32, y2: i32, color: i32) void {
 //
-// pub fn gdv_thick_line(pixels: []u32,
+// pub fn gdv_thick_line(pixels: []i32,
 //     width: usize, height: usize,
 //     x1: i32, y1: i32,
 //     x2: i32, y2: i32,
-//     thickness: i32, color: u32) void;
+//     thickness: i32, color: i32) void;
 //
-// pub fn gdv_write_ppm(init: std.process.Init, game_pixels: []u32,
-//     game_width: u32, game_height: u32, filename: []const u8) !void {
-//
-// pub fn gdv_set_background(pixels: []u32, color: u32) void {
-//
-//
+// pub fn gdv_write_ppm(init: std.process.Init, game_pixels: []i32,
+//     game_width: i32, game_height: i32, filename: []const u8) !void {
 
 // Helper functions
 pub fn rgb(r: u8, g: u8, b: u8) u32 {
@@ -55,11 +51,14 @@ pub fn channels(color: u32) struct { r: u8, g: u8, b: u8 } {
     };
 }
 // Helper function to put pixels into framebuffer
-pub fn put_pixel(pixels: []u32, width: usize, height: usize, x: u32, y: u32, r: u8, g: u8, b: u8) void {
-    if (x >= width or y >= height) return;
-    const index = (y * width + x);
+pub fn put_pixel(pixels: []u32, width: usize, height: usize, x: i32, y: i32, r: u8, g: u8, b: u8) void {
+    const w: i32 = @intCast(width);
+    const h: i32 = @intCast(height);
+    if (x >= w or y >= h) return;
+    const index = (y * w + x);
     const color = rgb(r, g, b);
-    pixels[index] = color;
+    const i: usize = @as(usize, @intCast(index));
+    pixels[i] = color;
 }
 
 // gdv_line function is use to draw line from one point to another point like
@@ -138,7 +137,7 @@ pub fn gdv_thick_line(pixels: []u32, width: usize, height: usize, x1: i32, y1: i
 // try gz.gdv_write_ppm(init, &pixels, width, height, filename);
 // ```
 // note: init should be passed from main
-pub fn gdv_write_ppm(init: std.process.Init, game_pixels: []u32, game_width: u32, game_height: u32, filename: []const u8) !void {
+pub fn gdv_write_ppm(init: std.process.Init, game_pixels: []u32, game_width: usize, game_height: usize, filename: []const u8) !void {
     const io = init.io;
     var safe: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
     defer std.debug.assert(safe.deinit() == 0);
@@ -182,5 +181,87 @@ pub fn gdv_write_ppm(init: std.process.Init, game_pixels: []u32, game_width: u32
 pub fn gdv_set_background(pixels: []u32, color: u32) void {
     for (0..pixels.len) |i| {
         pixels[i] = color;
+    }
+}
+
+// puts a thin circle for radius r
+// example
+// ```
+// gz.gdv_circle(&pixels, width, height, 700, 100, 100, 0xFFFF0000);
+// ```
+pub fn gdv_circle(pixels: []u32, canvas_width: usize, canvas_height: usize, cx: i32, cy: i32, r: i32, color: u32) void {
+    const outer = r * r;
+    const inner = (r - 1) * (r - 1);
+    var y = cy - r;
+    while (y <= cy + r) : (y += 1) {
+        var x = cx - r;
+        while (x <= cx + r) : (x += 1) {
+            const dx = x - cx;
+            const dy = y - cy;
+            const d2 = dx * dx + dy * dy;
+            const c = channels(color);
+            if (d2 <= outer and d2 > inner) {
+                put_pixel(pixels, canvas_width, canvas_height, @intCast(x), @intCast(y), c.r, c.g, c.b);
+            }
+        }
+    }
+}
+
+// puts a circle with thickness
+// example
+// ```
+// gz.gdv_thick_circle(&pixels, width, height, 200, 200, 100, 10, 0xFFFF0000);
+// ```
+pub fn gdv_thick_circle(pixels: []u32, canvas_width: usize, canvas_height: usize, cx: i32, cy: i32, r: i32, thickness: i32, color: u32) void {
+    const outer = r * r;
+    const inner = (r - thickness) * (r - thickness);
+    var y = cy - r;
+    while (y <= cy + r) : (y += 1) {
+        var x = cx - r;
+        while (x <= cx + r) : (x += 1) {
+            const dx = x - cx;
+            const dy = y - cy;
+            const d2 = dx * dx + dy * dy;
+            const c = channels(color);
+            if (d2 <= outer and d2 > inner) {
+                put_pixel(pixels, canvas_width, canvas_height, @intCast(x), @intCast(y), c.r, c.g, c.b);
+            }
+        }
+    }
+}
+
+// puts entire circle with filled color
+// example
+// ```
+// gz.gdv_fill_circle(&pixels, width, height, 500, 500, 100, 0xFFFF0000);
+// ```
+pub fn gdv_fill_circle(pixels: []u32, canvas_width: usize, canvas_height: usize, cx: i32, cy: i32, r: i32, color: u32) void {
+    const outer = r * r;
+    var y = cy - r;
+    while (y <= cy + r) : (y += 1) {
+        var x = cx - r;
+        while (x <= cx + r) : (x += 1) {
+            const dx = x - cx;
+            const dy = y - cy;
+            const d2 = dx * dx + dy * dy;
+            const c = channels(color);
+            if (d2 <= outer) {
+                put_pixel(pixels, canvas_width, canvas_height, @intCast(x), @intCast(y), c.r, c.g, c.b);
+            }
+        }
+    }
+}
+
+// square
+pub fn gdv_fill_square(pixels: []u32, canvas_width: usize, canvas_height: usize, cx: i32, cy: i32, square_width: usize, square_height: usize, color: u32) void {
+    const x1: usize = @intCast(cx);
+    const y1: usize = @intCast(cy);
+    const x2 = x1 + square_width;
+    const y2 = y1 + square_height;
+    const c = channels(color);
+    for (y1..y2) |y| {
+        for (x1..x2) |x| {
+            put_pixel(pixels, canvas_width, canvas_height, @intCast(x), @intCast(y), c.r, c.g, c.b);
+        }
     }
 }
