@@ -18,6 +18,18 @@
 // USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
+// To get started you can use the following example
+// ```
+// #define GANDIVA_IMPLEMENTATION
+// #include "gandiva.h"
+// ```
+// This build was suppose to be  platform independent and mainly targeted for wasm projects
+// If you are looking for native build than make sure to add this in your header
+// ```
+// #define GANDIVA_STD_BUILD
+// ```
+
+
 #ifndef GANDIVA_H
 #define GANDIVA_H
 
@@ -28,25 +40,28 @@
 #define GANDIVACDEF static inline
 #endif
 
+
 typedef struct
 {
-    uint8_t r, g, b;
+    uint8_t a, r, g, b;
 } Channels;
 
 
-static inline uint32_t rgb(uint8_t r, uint8_t g, uint8_t b)
+static inline uint32_t rgb(uint8_t a, uint8_t r, uint8_t g, uint8_t b)
 {
-    return (uint32_t)((uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b);
+    return (uint32_t)((uint32_t) a << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b);
 }
 
 static inline Channels channels(uint32_t color)
 {
     return (Channels){
+	.a = (uint8_t) ((color >> 8*3) &0xFF),
 	.r = (uint8_t) ((color >> 8*2) &0xFF),
 	.g = (uint8_t) ((color >> 8*1) &0xFF),
 	.b = (uint8_t) ((color >> 8*0) &0xFF),
     };
 }
+
 
 // Helper function to put pixels into framebuffer
 static inline void put_pixel(uint32_t *pixels, size_t width, size_t height, int32_t x, int32_t y, uint8_t r, uint8_t g, uint8_t b)
@@ -60,10 +75,30 @@ static inline void put_pixel(uint32_t *pixels, size_t width, size_t height, int3
     pixels[i] = color;
 }
 
-GANDIVACDEF void gdv_set_background(uint32_t *pixels, size_t width, size_t height, uint32_t color);
-GANDIVACDEF void gdv_fill_square(uint32_t *pixels, size_t canvas_width, size_t canvas_height, int32_t cx, int32_t cy, size_t square_width, size_t square_height, uint32_t color);
+GANDIVACDEF void gdv_set_background(uint32_t *pixels,
+                                    size_t width, size_t height,
+                                    uint32_t color);
+				    
+GANDIVACDEF void gdv_fill_square(uint32_t *pixels,
+                                 size_t canvas_width, size_t canvas_height,
+                                 int32_t cx, int32_t cy,
+                                 size_t square_width, size_t square_height,
+                                 uint32_t color);
+				 
+GANDIVACDEF void gdv_line(uint32_t *pixels,
+                          size_t width, size_t height,
+                          int32_t x1, int32_t y1,
+                          int32_t x2, int32_t y2,
+                          uint32_t color);
 
-#ifndef GANDIVA_NO_STD
+GANDIVACDEF void gdv_thick_line(uint32_t *pixels,
+			  size_t width, size_t height,
+			  int32_t x1, int32_t y1,
+			  int32_t x2, int32_t y2,
+			  int32_t thickness, uint32_t color);
+
+
+#ifndef GANDIVA_STD_BUILD
 GANDIVACDEF int gdv_write_ppm(uint32_t *pixels, size_t game_width, size_t game_height, const char *filename);
 #endif
 
@@ -96,11 +131,55 @@ GANDIVACDEF void gdv_fill_square(uint32_t *pixels, size_t canvas_width, size_t c
     }
 }
 
+GANDIVACDEF void gdv_line(uint32_t *pixels, size_t width, size_t height, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color)
+{
+    Channels c = channels(color);
+
+    int32_t x = x1;
+    int32_t y = y1;
+
+
+    int32_t dx = (x2 > x1) ? (x2 - x1) : (x1 - x2);
+    int32_t sx = (x1 < x2) ? 1 : -1;
+    int32_t dy = -((y2 > y1) ? (y2 - y1) : (y1 - y2));
+    int32_t sy = (y1 < y2) ? 1 : -1;
+    int32_t err = dx + dy;
+    
+    while (true) {
+        put_pixel(pixels, width, height, x, y, c.r, c.g, c.b);
+        if (x == x2 && y == y2) break;
+
+        const int32_t e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y += sy;
+        }
+    }
+}
+
+// TODO: Titing is not proper fix it
+GANDIVACDEF void gdv_thick_line(uint32_t *pixels, size_t width, size_t height, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t thickness, uint32_t color)
+{
+    uint32_t t = thickness/2;
+    uint32_t start = t;
+    uint32_t end = thickness - start;
+    // TODO: fix casting
+    int32_t new_x1 = x1 - (int32_t)start;
+    int32_t new_x2 = x2 - (int32_t)end;
+    for(int32_t i = 0; i < thickness; i++)
+    {
+        gdv_line(pixels, width, height, (new_x1 + i), y1, (new_x2 + i), y2, color);
+    }
+}
 
 
 #endif // GANDIVA_IMPLEMENTATION
 
-#ifdef GANDIVA_NO_STD
+#ifdef GANDIVA_STD_BUILD
 #include <stdio.h>
 
 GANDIVACDEF int gdv_write_ppm(uint32_t *pixels, size_t game_width, size_t game_height, const char *filename)
@@ -124,4 +203,4 @@ GANDIVACDEF int gdv_write_ppm(uint32_t *pixels, size_t game_width, size_t game_h
     return 1;
 }
 
-#endif // GANDIVA_NO_STD
+#endif // GANDIVA_STD_BUILD
