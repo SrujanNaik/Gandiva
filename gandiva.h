@@ -75,27 +75,15 @@ static inline void put_pixel(uint32_t *pixels, size_t width, size_t height, int3
     pixels[i] = color;
 }
 
-GANDIVACDEF void gdv_set_background(uint32_t *pixels,
-                                    size_t width, size_t height,
-                                    uint32_t color);
+GANDIVACDEF void gdv_set_background(uint32_t *pixels, size_t width, size_t height, uint32_t color);
 				    
-GANDIVACDEF void gdv_fill_square(uint32_t *pixels,
-                                 size_t canvas_width, size_t canvas_height,
-                                 int32_t cx, int32_t cy,
-                                 size_t square_width, size_t square_height,
-                                 uint32_t color);
+GANDIVACDEF void gdv_fill_square(uint32_t *pixels, size_t canvas_width, size_t canvas_height, int32_t cx, int32_t cy, size_t square_width, size_t square_height, uint32_t color);
 				 
-GANDIVACDEF void gdv_line(uint32_t *pixels,
-                          size_t width, size_t height,
-                          int32_t x1, int32_t y1,
-                          int32_t x2, int32_t y2,
-                          uint32_t color);
+GANDIVACDEF void gdv_line(uint32_t *pixels, size_t width, size_t height, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color);
 
-GANDIVACDEF void gdv_thick_line(uint32_t *pixels,
-			  size_t width, size_t height,
-			  int32_t x1, int32_t y1,
-			  int32_t x2, int32_t y2,
-			  int32_t thickness, uint32_t color);
+GANDIVACDEF void gdv_thick_line(uint32_t *pixels, size_t width, size_t height, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t thickness, uint32_t color);
+
+GANDIVACDEF int32_t gdv_square_collision(float a_tempx, float a_tempy, float a_scalex, float a_scaley, float b_tempx, float b_tempy, float b_scalex, float b_scaley);
 
 
 #ifndef GANDIVA_STD_BUILD
@@ -174,6 +162,36 @@ GANDIVACDEF void gdv_thick_line(uint32_t *pixels, size_t width, size_t height, i
     {
         gdv_line(pixels, width, height, (new_x1 + i), y1, (new_x2 + i), y2, color);
     }
+}
+
+GANDIVACDEF int32_t gdv_square_collision(float a_tempx, float a_tempy, float a_scalex, float a_scaley, float b_tempx, float b_tempy, float b_scalex, float b_scaley)
+{
+    float a_left = a_tempx;
+    float a_right = a_tempx + a_scalex;
+    float a_up = a_tempy;
+    float a_down = a_tempy + a_scaley;
+
+    
+    float b_left = b_tempx;
+    float b_right = b_tempx + b_scalex;
+    float b_up = b_tempy;
+    float b_down = b_tempy + b_scaley;
+
+    if(a_right > b_left && a_left < b_right && a_down > b_up && a_up < b_down){
+	float from_right = a_right - b_left;
+	float from_left  = b_right - a_left;
+	float from_down  = a_down - b_up;
+	float from_up    = b_down - a_up;
+
+	float best = from_right;
+	if(from_left < best) { return 2; }
+	if(from_down < best) { return 3; }
+	if(from_up   < best) { return 4; }
+	return 1;
+	
+    }
+
+    return 0;
 }
 
 
